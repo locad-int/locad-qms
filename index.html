@@ -922,6 +922,21 @@ body.th-dark .qt-opt{background:var(--surface,#fff)}
 .ir-drive-link .btn{flex:none;padding:8px 14px}
 .file-drop.drag-on{border-color:#16a34a!important;background:#f0fdf4}
 .ir-drive-browse{margin-top:8px;background:none;border:none;color:#15803d;font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:4px 0}
+.ir-bulkbar{display:none;align-items:center;gap:8px;flex-wrap:wrap;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px}
+.ir-bulkbar.on{display:flex}
+.ir-bulkbar b{margin-right:auto}
+.ir-bulkbar .btn{padding:6px 12px;font-size:12px}
+.ir-sel{width:34px;text-align:center}
+.ir-sel input{width:16px;height:16px;cursor:pointer}
+#ir-bulk-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:560;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+#ir-bulk-modal .bm-box{background:#fff;border-radius:16px;width:100%;max-width:520px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+#ir-bulk-modal .bm-head{padding:18px 20px 8px}
+#ir-bulk-modal .bm-body{padding:4px 20px 12px;overflow:auto}
+#ir-bulk-modal .bm-list{border:1px solid #eee;border-radius:10px;max-height:180px;overflow:auto;margin:8px 0 14px;font-size:12px}
+#ir-bulk-modal .bm-list div{padding:7px 10px;border-bottom:1px solid #f3f4f6}
+#ir-bulk-modal .bm-list div:last-child{border-bottom:none}
+#ir-bulk-modal .bm-foot{padding:12px 20px;border-top:1px solid #eee;display:flex;gap:8px;justify-content:flex-end}
+#ir-bulk-modal textarea{width:100%;box-sizing:border-box;min-height:80px;padding:9px 11px;border:1.5px solid #e0e0e0;border-radius:8px;font:inherit;font-size:13px}
 #ir-drive-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:650;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
 #ir-drive-modal .dm-box{background:#fff;border-radius:16px;width:100%;max-width:720px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.25);box-sizing:border-box}
 #ir-drive-modal .dm-head{padding:18px 20px 10px;border-bottom:1px solid #eee}
@@ -1157,10 +1172,12 @@ body.th-dark .qt-opt{background:var(--surface,#fff)}
       <div id="ir-admin-pending-wrap" style="display:none;margin-bottom:28px">
         <div style="font-weight:700;color:#111;font-size:15px;margin-bottom:4px">All pending reports <span style="font-weight:500;color:#888;font-size:12px">· admin</span></div>
         <div style="font-size:12px;color:#888;margin-bottom:10px">Every report waiting for approval. Open one to approve it yourself or return it — useful when the approver is away or the preparer named themselves.</div>
+        <div class="ir-bulkbar" id="ir-bulk-admin"></div>
         <div class="table-wrap"><div id="ir-admin-pending-body"></div></div>
       </div>
       <div id="ir-my-approvals-wrap" style="display:none;margin-bottom:28px">
         <div style="font-weight:700;color:#111;font-size:15px;margin-bottom:10px">Awaiting your approval</div>
+        <div class="ir-bulkbar" id="ir-bulk-mine"></div>
         <div class="table-wrap"><div id="ir-my-approvals-body"></div></div>
       </div>
 
@@ -4601,13 +4618,15 @@ function renderIrAdminPending(list) {
   var wrap = document.getElementById('ir-admin-pending-wrap');
   var body = document.getElementById('ir-admin-pending-body');
   if (!wrap) return;
+  App.irAdminPendingAll = list;
   var me = App.user ? String(App.user.email || '').toLowerCase() : '';
   list = list.filter(function(d) { return String(d.approverEmail || '').toLowerCase() !== me; });  // yours are listed above
-  if (!list.length) { wrap.style.display = 'none'; body.innerHTML = ''; return; }
+  if (!list.length) { wrap.style.display = 'none'; body.innerHTML = ''; _irBulkLists.admin = []; _irBulkBar('admin'); return; }
   wrap.style.display = 'block';
-  var html = '<table><thead><tr><th>Date of Event</th><th>Problem</th><th>Submitted by</th><th>Approver</th><th>Waiting since</th><th></th></tr></thead><tbody>';
+  _irBulkLists.admin = list;
+  var html = '<table><thead><tr>' + _irSelHead('admin') + '<th>Date of Event</th><th>Problem</th><th>Submitted by</th><th>Approver</th><th>Waiting since</th><th></th></tr></thead><tbody>';
   list.forEach(function(d) {
-    html += '<tr onclick="openIrDecide(\'' + esc(d.draftId) + '\')">' +
+    html += '<tr onclick="openIrDecide(\'' + esc(d.draftId) + '\')">' + _irSelCell('admin', d) +
       '<td class="sop-meta">' + esc(d.dateOfEvent) + '</td>' +
       '<td class="sop-meta">' + esc(d.problemSummary) + '</td>' +
       '<td class="sop-meta">' + esc(d.prepEmail) + '</td>' +
@@ -4621,6 +4640,7 @@ function renderIrAdminPending(list) {
   });
   body.innerHTML = html + '</tbody></table>';
   App.irAdminPending = list;
+  _irBulkBar('admin');
 }
 
 // ── Admin: re-route a pending report to a different approver ───────────────
@@ -4908,16 +4928,147 @@ function _renderIrList() {
 }
 
 // Reports routed to the signed-in user for Approved By sign-off.
+
+// ── Bulk approve / reject ───────────────────────────────────────────────────
+// Tick reports in "Awaiting your approval" (or the admin list) and approve
+// them with one signature, or reject them with one reason. The server applies
+// the same checks as a single decision to each report.
+var _irSel = { mine: {}, admin: {} }, _irBulkLists = { mine: [], admin: [] };
+var _irBulkSigDataUrl = null, _irBulkCtx = null;
+var IR_BULK_MAX = 30;
+function _irSelHead(which) {
+  var list = _irBulkLists[which] || [], n = Object.keys(_irSel[which]).length;
+  var all = list.length && list.every(function(d) { return _irSel[which][d.draftId]; });
+  return '<th class="ir-sel"><input type="checkbox" title="Select all"' + (all ? ' checked' : '') + (n && !all ? ' data-mixed="1"' : '') +
+    ' onclick="event.stopPropagation();irSelAll(\'' + which + '\',this.checked)"></th>';
+}
+function _irSelCell(which, d) {
+  return '<td class="ir-sel" onclick="event.stopPropagation()"><input type="checkbox"' + (_irSel[which][d.draftId] ? ' checked' : '') +
+    ' onclick="event.stopPropagation();irSelOne(\'' + which + '\',\'' + esc(d.draftId) + '\',this.checked)"></td>';
+}
+function irSelOne(which, id, on) {
+  if (on) {
+    if (Object.keys(_irSel[which]).length >= IR_BULK_MAX) { showToast('Up to ' + IR_BULK_MAX + ' reports at a time.'); _irRerenderBulk(which); return; }
+    _irSel[which][id] = true;
+  } else delete _irSel[which][id];
+  _irRerenderBulk(which);
+}
+function irSelAll(which, on) {
+  _irSel[which] = {};
+  if (on) (_irBulkLists[which] || []).slice(0, IR_BULK_MAX).forEach(function(d) { _irSel[which][d.draftId] = true; });
+  if (on && (_irBulkLists[which] || []).length > IR_BULK_MAX) showToast('Selected the first ' + IR_BULK_MAX + ' — up to ' + IR_BULK_MAX + ' at a time.');
+  _irRerenderBulk(which);
+}
+function _irRerenderBulk(which) {
+  if (which === 'mine') renderIrApprovalsTable(_irBulkLists.mine || []);
+  else renderIrAdminPending(App.irAdminPendingAll || _irBulkLists.admin || []);
+}
+function _irBulkBar(which) {
+  var el = document.getElementById('ir-bulk-' + which);
+  if (!el) return;
+  var ids = (_irBulkLists[which] || []).map(function(d) { return d.draftId; });
+  Object.keys(_irSel[which]).forEach(function(id) { if (ids.indexOf(id) === -1) delete _irSel[which][id]; });   // decided elsewhere
+  var n = Object.keys(_irSel[which]).length;
+  el.classList.toggle('on', n > 0);
+  el.innerHTML = n ? '<b>' + n + ' selected</b>' +
+    '<button type="button" class="btn btn-secondary" onclick="irSelAll(\'' + which + '\',false)">Clear</button>' +
+    '<button type="button" class="decision-btn db-reject" style="width:auto;margin:0;padding:6px 12px;font-size:12px" onclick="openIrBulk(\'' + which + '\',\'reject\')">Reject selected</button>' +
+    '<button type="button" class="decision-btn db-approve" style="width:auto;margin:0;padding:6px 12px;font-size:12px" onclick="openIrBulk(\'' + which + '\',\'approve\')">Approve selected</button>' : '';
+}
+function openIrBulk(which, decision) {
+  var picked = (_irBulkLists[which] || []).filter(function(d) { return _irSel[which][d.draftId]; });
+  if (!picked.length) return;
+  _irBulkCtx = { which: which, decision: decision, items: picked };
+  var me = App.user ? String(App.user.email || '').toLowerCase() : '';
+  var others = picked.filter(function(d) { return String(d.approverEmail || '').toLowerCase() !== me; }).length;
+  var n = picked.length, word = n + ' report' + (n === 1 ? '' : 's');
+  document.getElementById('ir-bm-title').textContent = (decision === 'approve' ? 'Approve ' : 'Reject ') + word;
+  document.getElementById('ir-bm-sub').textContent = decision === 'approve'
+    ? 'Each gets its IR number and PDF, signed with the signature below.'
+    : 'None of these will be filed — no IR number, no PDF. The preparers are told on Slack.';
+  var html = '<div class="bm-list">' + picked.map(function(d) {
+    return '<div><b>' + esc(d.dateOfEvent || '') + '</b> · ' + esc(d.problemSummary || '') + ' <span style="color:#888">— ' + esc(d.prepEmail || '') +
+      (String(d.approverEmail || '').toLowerCase() !== me ? ' · routed to ' + esc(d.approverName || d.approverEmail) : '') + '</span></div>';
+  }).join('') + '</div>';
+  if (decision === 'approve') {
+    if (others) html += '<div style="font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-bottom:10px">' +
+      others + ' of these ' + (others === 1 ? 'is' : 'are') + ' routed to another approver. Your name and signature go on ' + (others === 1 ? 'it' : 'them') + ' as Approved By.</div>' +
+      '<div class="rv-l" style="margin-bottom:6px">Your name on the reports</div><input id="ir-bm-name" type="text" value="' + esc((App.user && (App.user.name || App.user.email)) || '') +
+      '" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid #e0e0e0;border-radius:8px;font:inherit;font-size:13px;margin-bottom:12px">';
+    html += '<div class="rv-l" style="margin-bottom:6px">Your signature *</div>' +
+      '<div id="ir-bulk-sig-box" onclick="openSigModal(\'ir-bulk\')" style="border:1.5px dashed #d4d4d4;border-radius:8px;padding:14px;text-align:center;cursor:pointer;background:#fafafa;min-height:46px">' +
+        '<div id="ir-bulk-sig-preview-wrap" style="display:none;margin-bottom:6px"><img id="ir-bulk-sig-preview" style="max-height:50px;max-width:200px;border:1px solid #eee;border-radius:4px;padding:3px;background:#fff"></div>' +
+        '<div id="ir-bulk-sig-text" style="font-size:13px;color:#999">✍ Tap to sign</div></div>' +
+      '<div id="ir-bulk-sig-clear" style="display:none"></div>' +
+      '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:12px;color:#374151"><input type="checkbox" id="ir-bm-ack" style="margin-top:2px" onchange="_irBmErr(\'\')">' +
+      '<span>I have reviewed these reports and approve them as submitted.</span></label>';
+  } else {
+    html += '<div class="rv-l" style="margin-bottom:6px">Reason *</div><textarea id="ir-bm-reason" oninput="_irBmErr(\'\')" placeholder="e.g. Duplicates of reports already filed"></textarea>';
+  }
+  html += '<div id="ir-bm-err" style="display:none;font-size:12px;color:#b91c1c;margin-top:10px"></div>';
+  document.getElementById('ir-bm-body').innerHTML = html;
+  _irBulkSigDataUrl = null;
+  var go = document.getElementById('ir-bm-go');
+  go.disabled = false; go.textContent = (decision === 'approve' ? 'Approve ' : 'Reject ') + word;
+  go.className = 'btn ' + (decision === 'approve' ? 'btn-primary' : 'btn-danger');
+  go.style.background = decision === 'reject' ? '#dc2626' : ''; go.style.borderColor = decision === 'reject' ? '#dc2626' : ''; go.style.color = decision === 'reject' ? '#fff' : '';
+  document.getElementById('ir-bulk-modal').style.display = 'flex';
+}
+function closeIrBulk() { document.getElementById('ir-bulk-modal').style.display = 'none'; }
+function _irBmErr(msg) { var e = document.getElementById('ir-bm-err'); e.style.display = msg ? 'block' : 'none'; e.textContent = msg || ''; }
+function runIrBulk() {
+  var c = _irBulkCtx; if (!c) return;
+  var payload = { action: 'bulkDecideIncidentReports', decision: c.decision,
+    draftIds: c.items.map(function(d) { return d.draftId; }), versions: {} };
+  c.items.forEach(function(d) { payload.versions[d.draftId] = d.version || ''; });
+  if (c.decision === 'approve') {
+    if (!_irBulkSigDataUrl) { _irBmErr('Add your signature first.'); openSigModal('ir-bulk'); return; }
+    if (!document.getElementById('ir-bm-ack').checked) { _irBmErr('Tick the box to confirm you have reviewed these reports.'); return; }
+    payload.sig = _irBulkSigDataUrl;
+    var nm = document.getElementById('ir-bm-name'); if (nm) payload.approverName = nm.value.trim();
+  } else {
+    var reason = document.getElementById('ir-bm-reason').value.trim();
+    if (!reason) { _irBmErr('Write the reason for rejecting.'); document.getElementById('ir-bm-reason').focus(); return; }
+    payload.comments = reason;
+  }
+  _irBmErr('');
+  var go = document.getElementById('ir-bm-go'); go.disabled = true; go.textContent = 'Working… (' + c.items.length + ')';
+  apiPost(payload).then(function(r) {
+    if (!r || !r.ok) { go.disabled = false; go.textContent = 'Try again'; _irBmErr((r && r.message) || 'Could not do that.'); return; }
+    _irSel[c.which] = {};
+    var failed = (r.results || []).filter(function(x) { return !x.ok; });
+    var verb = c.decision === 'approve' ? 'Approved' : 'Rejected';
+    if (!failed.length) {
+      closeIrBulk();
+      showToast(verb + ' ' + r.done + ' report' + (r.done === 1 ? '' : 's') + (c.decision === 'approve' ? ' — the PDFs are being generated.' : '.'));
+    } else {
+      var byId = {}; c.items.forEach(function(d) { byId[d.draftId] = d; });
+      document.getElementById('ir-bm-title').textContent = verb + ' ' + r.done + ' of ' + r.total;
+      document.getElementById('ir-bm-sub').textContent = 'These couldn\'t be done:';
+      document.getElementById('ir-bm-body').innerHTML = '<div class="bm-list">' + failed.map(function(x) {
+        var d = byId[x.draftId] || {};
+        return '<div><b>' + esc(d.dateOfEvent || '') + '</b> · ' + esc(d.problemSummary || '') + '<div style="color:#b91c1c">' + esc(x.message || x.error) + '</div></div>';
+      }).join('') + '</div>';
+      go.style.display = 'none';
+      var cancel = document.querySelector('#ir-bulk-modal .bm-foot .btn-secondary'); cancel.textContent = 'Close';
+      cancel.onclick = function() { closeIrBulk(); go.style.display = ''; cancel.textContent = 'Cancel'; cancel.onclick = closeIrBulk; };
+    }
+    loadIncidentReports();
+    if (App.currentTab === 'approvals') loadApprovals();
+  }).catch(function(e) { go.disabled = false; go.textContent = 'Try again'; _irBmErr(e.message); });
+}
+
 function renderIrApprovalsTable(list) {
   var wrap = document.getElementById('ir-my-approvals-wrap');
   var body = document.getElementById('ir-my-approvals-body');
-  if (!list.length) { wrap.style.display = 'none'; body.innerHTML = ''; return; }
+  if (!list.length) { wrap.style.display = 'none'; body.innerHTML = ''; _irBulkLists.mine = []; _irBulkBar('mine'); return; }
   wrap.style.display = 'block';
-  var html = '<table><thead><tr>' +
+  _irBulkLists.mine = list;
+  var html = '<table><thead><tr>' + _irSelHead('mine') +
     '<th>Date of Event</th><th>Location</th><th>Problem</th><th>Submitted by</th><th></th>' +
     '</tr></thead><tbody>';
   list.forEach(function(d) {
-    html += '<tr onclick="openIrDecide(\'' + esc(d.draftId) + '\')">' +
+    html += '<tr onclick="openIrDecide(\'' + esc(d.draftId) + '\')">' + _irSelCell('mine', d) +
       '<td class="sop-meta">' + esc(d.dateOfEvent) + '</td>' +
       '<td class="sop-meta">' + esc(d.locationOfEvent) + '</td>' +
       '<td class="sop-meta">' + esc(d.problemSummary) + '</td>' +
@@ -4928,6 +5079,7 @@ function renderIrApprovalsTable(list) {
   });
   html += '</tbody></table>';
   body.innerHTML = html;
+  _irBulkBar('mine');
 }
 
 // The signed-in user's own reports still mid-flight — either waiting on the
@@ -7225,6 +7377,7 @@ function _applySigToTarget(dataUrl) {
     'decision':   { set: function(v) { _decisionSigDataUrl = v; },  prefix: 'dec' },
     'ir-checked': { set: function(v) { _irCheckedSigDataUrl = v; }, prefix: 'ir-checked' },
     'ir-decide':  { set: function(v) { _irDecideSigDataUrl = v; },  prefix: 'ir-decide' },
+    'ir-bulk':    { set: function(v) { _irBulkSigDataUrl = v; },    prefix: 'ir-bulk' },
     'ncar-decide': { set: function(v) { _ncarDecideSigDataUrl = v; }, prefix: 'ncar-decide' }
   };
   var t = sigTargets[_sigTarget];
@@ -7535,6 +7688,15 @@ function showToast(msg) {
 </script>
 
 <!-- ── Signature Modal ───────────────────────────────────────────────────── -->
+<div id="ir-bulk-modal" onclick="if(event.target===this)closeIrBulk()">
+  <div class="bm-box">
+    <div class="bm-head"><div style="font-size:16px;font-weight:600;color:#111" id="ir-bm-title"></div>
+      <div style="font-size:12px;color:#6b7280;margin-top:4px" id="ir-bm-sub"></div></div>
+    <div class="bm-body" id="ir-bm-body"></div>
+    <div class="bm-foot"><button type="button" class="btn btn-secondary" onclick="closeIrBulk()">Cancel</button>
+      <button type="button" class="btn btn-primary" id="ir-bm-go" onclick="runIrBulk()"></button></div>
+  </div>
+</div>
 <div id="ir-drive-modal" onclick="if(event.target===this)closeIrDriveBrowser()">
   <div class="dm-box">
     <div class="dm-head"><div class="dm-title">Photos from Google Drive</div><div class="dm-path" id="ir-dm-path"></div></div>
