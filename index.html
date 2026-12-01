@@ -922,10 +922,29 @@ body.th-dark .qt-opt{background:var(--surface,#fff)}
 .ir-drive-link .btn{flex:none;padding:8px 14px}
 .file-drop.drag-on{border-color:#16a34a!important;background:#f0fdf4}
 .ir-drive-browse{margin-top:8px;background:none;border:none;color:#15803d;font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:4px 0}
+/* Decision buttons (review bar + bulk bar): one shape and size for all three.
+   Each is a light outline in its own colour — green Approve, amber Return,
+   red Reject (Reject fills red once armed). */
+.rv-bar .decision-btn, .ir-bulkbar .decision-btn, .ir-bulkbar .btn {
+  height:40px; padding:0 18px; border-radius:9px; font:inherit; font-size:14px; font-weight:600; line-height:38px;
+  background:#fff; color:#1f2937; border:1px solid #d1d5db; box-shadow:0 1px 2px rgba(0,0,0,.05); white-space:nowrap; }
+.rv-bar .decision-btn:hover, .ir-bulkbar .decision-btn:hover, .ir-bulkbar .btn:hover { background:#f9fafb; border-color:#9ca3af; }
+.rv-bar .db-reject, .ir-bulkbar .db-reject { background:#fef2f2; color:#dc2626; border:1.5px solid #fca5a5; }
+.rv-bar .db-reject:hover, .ir-bulkbar .db-reject:hover { background:#fee2e2; border-color:#f87171; }
+.rv-bar .db-return, .ir-bulkbar .db-return { background:#fffbeb; color:#b45309; border:1.5px solid #fcd34d; }
+.rv-bar .db-return:hover, .ir-bulkbar .db-return:hover { background:#fef3c7; border-color:#fbbf24; }
+.rv-bar .db-approve, .ir-bulkbar .db-approve { background:#f0fdf4; border:1.5px solid #16a34a; color:#15803d; box-shadow:none; }
+.rv-bar .db-approve:hover, .ir-bulkbar .db-approve:hover { background:#16a34a; border-color:#16a34a; color:#fff; }
+.rv-bar .decision-btn.db-armed { background:#dc2626; border-color:#dc2626; color:#fff; }
+.rv-bar .db-reject, .rv-bar .db-return, .ir-bulkbar .db-reject { box-shadow:none; }
+.ir-bulkbar .decision-btn, .ir-bulkbar .btn { height:34px; line-height:32px; padding:0 14px; font-size:13px; }
+@media (max-width:640px) {
+  .rv-bar .rv-bar-inner { align-items:stretch; }
+  .rv-bar .decision-btn { height:44px; line-height:42px; padding:0 8px; }
+  .rv-bar .rv-long { display:none; } }
 .ir-bulkbar{display:none;align-items:center;gap:8px;flex-wrap:wrap;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px}
 .ir-bulkbar.on{display:flex}
 .ir-bulkbar b{margin-right:auto}
-.ir-bulkbar .btn{padding:6px 12px;font-size:12px}
 .ir-sel{width:34px;text-align:center}
 .ir-sel input{width:16px;height:16px;cursor:pointer}
 #ir-bulk-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:560;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
@@ -1051,6 +1070,7 @@ body.th-dark .qt-opt{background:var(--surface,#fff)}
         + New Document
       </button>
     </div>
+    <div class="ir-bulkbar" id="ir-bulk-appr"></div>
     <div class="table-wrap">
       <div id="dash-table-body"><div class="spinner-wrap"><div class="spinner"></div></div></div>
     </div>
@@ -2729,14 +2749,14 @@ function loadReportApprovals() {
   }).catch(function() {});
 }
 
-function _reportApprovalRows() {
+function _reportApprovalRows(withSel) {
   var rep = App.myReportApprovals || { ir: [], ncar: [] };
   var html = '';
   var badge = function(label, bg, color) {
     return '<span class="doctype-badge" style="background:' + bg + ';color:' + color + '">' + label + '</span>';
   };
   (rep.ir || []).forEach(function(d) {
-    html += '<tr onclick="openIrDecide(\'' + esc(d.draftId) + '\')">' +
+    html += '<tr onclick="openIrDecide(\'' + esc(d.draftId) + '\')">' + (withSel ? _irSelCell('appr', d) : '') +
       '<td>' + badge('IR', '#fef2f2', '#b91c1c') + '</td>' +
       '<td><span class="sop-code">' + (d.revisionOf ? esc(d.revisionOf) + ' Rev. ' + esc(String(d.revisionNo || '')) : 'Incident Report') + '</span></td>' +
       '<td><span class="sop-title">' + esc(d.problemSummary || d.locationOfEvent || 'Incident report') + '</span>' +
@@ -2748,7 +2768,7 @@ function _reportApprovalRows() {
       '</tr>';
   });
   (rep.ncar || []).forEach(function(d) {
-    html += '<tr onclick="openNcarDecide(\'' + esc(d.draftId) + '\')">' +
+    html += '<tr onclick="openNcarDecide(\'' + esc(d.draftId) + '\')">' + (withSel ? '<td class="ir-sel"></td>' : '') +
       '<td>' + badge('NCAR', '#fff7ed', '#c2410c') + '</td>' +
       '<td><span class="sop-code">' + esc(d.ncarId) + (d.revisionOf ? ' Rev. ' + esc(String(d.revisionNo || '')) : '') + '</span></td>' +
       '<td><span class="sop-title">' + esc(d.problemWhat || 'NCAR') + '</span>' +
@@ -2773,17 +2793,22 @@ function renderApprovalsTable() {
     count === 1 ? '1 item is waiting on you' :
                   count + ' items are waiting on you';
 
+  // Incident reports here can be ticked for bulk approve / reject (same as on
+  // the Incident Reports tab); documents and NCARs are decided one at a time.
+  var withSel = (rep.ir || []).length > 0;
+  _irBulkLists.appr = rep.ir || [];
   if (count === 0) {
     document.getElementById('dash-table-body').innerHTML =
       '<div class="empty"><div class="empty-icon">✅</div>You\'re all caught up!</div>';
+    _irBulkBar('appr');
     return;
   }
 
-  var html = '<table><thead><tr>' +
+  var html = '<table><thead><tr>' + (withSel ? _irSelHead('appr') : '') +
     '<th>Type</th><th>Document ID</th><th>Title</th><th>Version</th><th>Your role</th><th>Prepared by</th><th>Status</th>' +
     '</tr></thead><tbody>';
   list.forEach(function(sop) {
-    html += '<tr onclick="openSop(\'' + esc(sop.id) + '\')">' +
+    html += '<tr onclick="openSop(\'' + esc(sop.id) + '\')">' + (withSel ? '<td class="ir-sel"></td>' : '') +
       '<td>' + docTypeBadge(sop.docType) + '</td>' +
       '<td><span class="sop-code">' + esc(sop.id) + '</span></td>' +
       '<td><span class="sop-title">' + esc(sop.title) + '</span></td>' +
@@ -2793,9 +2818,10 @@ function renderApprovalsTable() {
       '<td>' + statusBadge(sop.status) + '</td>' +
       '</tr>';
   });
-  html += _reportApprovalRows();
+  html += _reportApprovalRows(withSel);
   html += '</tbody></table>';
   document.getElementById('dash-table-body').innerHTML = html;
+  _irBulkBar('appr');
 }
 
 // ── Documents due for periodic review ─────────────────────────────────────────
@@ -4933,7 +4959,7 @@ function _renderIrList() {
 // Tick reports in "Awaiting your approval" (or the admin list) and approve
 // them with one signature, or reject them with one reason. The server applies
 // the same checks as a single decision to each report.
-var _irSel = { mine: {}, admin: {} }, _irBulkLists = { mine: [], admin: [] };
+var _irSel = { mine: {}, admin: {}, appr: {} }, _irBulkLists = { mine: [], admin: [], appr: [] };
 var _irBulkSigDataUrl = null, _irBulkCtx = null;
 var IR_BULK_MAX = 30;
 function _irSelHead(which) {
@@ -4960,7 +4986,8 @@ function irSelAll(which, on) {
   _irRerenderBulk(which);
 }
 function _irRerenderBulk(which) {
-  if (which === 'mine') renderIrApprovalsTable(_irBulkLists.mine || []);
+  if (which === 'appr') renderApprovalsTable();
+  else if (which === 'mine') renderIrApprovalsTable(_irBulkLists.mine || []);
   else renderIrAdminPending(App.irAdminPendingAll || _irBulkLists.admin || []);
 }
 function _irBulkBar(which) {
@@ -4970,10 +4997,10 @@ function _irBulkBar(which) {
   Object.keys(_irSel[which]).forEach(function(id) { if (ids.indexOf(id) === -1) delete _irSel[which][id]; });   // decided elsewhere
   var n = Object.keys(_irSel[which]).length;
   el.classList.toggle('on', n > 0);
-  el.innerHTML = n ? '<b>' + n + ' selected</b>' +
+  el.innerHTML = n ? '<b>' + n + (which === 'appr' ? ' incident report' + (n === 1 ? '' : 's') : '') + ' selected</b>' +
     '<button type="button" class="btn btn-secondary" onclick="irSelAll(\'' + which + '\',false)">Clear</button>' +
-    '<button type="button" class="decision-btn db-reject" style="width:auto;margin:0;padding:6px 12px;font-size:12px" onclick="openIrBulk(\'' + which + '\',\'reject\')">Reject selected</button>' +
-    '<button type="button" class="decision-btn db-approve" style="width:auto;margin:0;padding:6px 12px;font-size:12px" onclick="openIrBulk(\'' + which + '\',\'approve\')">Approve selected</button>' : '';
+    '<button type="button" class="decision-btn db-reject" style="width:auto;margin:0" onclick="openIrBulk(\'' + which + '\',\'reject\')">Reject selected</button>' +
+    '<button type="button" class="decision-btn db-approve" style="width:auto;margin:0" onclick="openIrBulk(\'' + which + '\',\'approve\')">Approve selected</button>' : '';
 }
 function openIrBulk(which, decision) {
   var picked = (_irBulkLists[which] || []).filter(function(d) { return _irSel[which][d.draftId]; });
@@ -5957,7 +5984,7 @@ function renderIrDecide(d) {
       '<div class="rv-bar"><div class="rv-bar-inner">' +
         '<span class="rv-bar-hint" id="ir-rv-hint">Review the report, sign, then approve — return it for changes, or reject it if it shouldn\'t be filed.</span>' +
         '<button class="decision-btn db-reject" id="ir-reject-btn" onclick="irStickyDecide(\'reject\')">Reject</button>' +
-        '<button class="decision-btn db-return" onclick="irStickyDecide(\'return\')">Return with comments</button>' +
+        '<button class="decision-btn db-return" onclick="irStickyDecide(\'return\')">Return<span class="rv-long"> with comments</span></button>' +
         '<button class="decision-btn db-approve rv-approve" onclick="irStickyDecide(\'approve\')">Approve</button>' +
       '</div></div>';
   }
