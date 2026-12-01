@@ -371,6 +371,9 @@ tbody td { padding: 14px 16px; color: #222; vertical-align: middle; }
 .db-changes:hover { background: #fef3c7; }
 .db-reject  { background: #fef2f2; color: #dc2626; border: 1.5px solid #fca5a5; }
 .db-reject:hover { background: #fee2e2; }
+.db-return  { background: #fffbeb; color: #b45309; border: 1.5px solid #fcd34d; }
+.db-return:hover { background: #fef3c7; }
+.decision-btn.db-armed { background: #dc2626; color: #fff; border-color: #dc2626; }
 
 /* ── Activity log ─────────────────────────────────────────────────────────── */
 .activity-row { display: flex; gap: 10px; margin-bottom: 12px; }
@@ -909,6 +912,7 @@ body.th-dark .lm-tab-app { color: #94ffa1; font-size: 30px; font-weight: 700; le
 .qt-opt .qt-meta{color:#6b7280}
 .qt-tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:1px}
 .qt-tag.ok{background:#dcfce7;color:#166534}.qt-tag.no{background:#f3f4f6;color:#4b5563}.qt-tag.br{background:#fef3c7;color:#92400e}
+.qt-again{background:none;border:none;color:#15803d;font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0;margin-left:2px}
 .qt-pick.field-invalid{border-color:#dc2626;box-shadow:0 0 0 3px rgba(220,38,38,.12)}
 body.th-dark .qt-opt{background:var(--surface,#fff)}
 </style>
@@ -917,6 +921,26 @@ body.th-dark .qt-opt{background:var(--surface,#fff)}
 .ir-drive-link input{flex:1;min-width:0}
 .ir-drive-link .btn{flex:none;padding:8px 14px}
 .file-drop.drag-on{border-color:#16a34a!important;background:#f0fdf4}
+.ir-drive-browse{margin-top:8px;background:none;border:none;color:#15803d;font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:4px 0}
+#ir-drive-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:650;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+#ir-drive-modal .dm-box{background:#fff;border-radius:16px;width:100%;max-width:720px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.25);box-sizing:border-box}
+#ir-drive-modal .dm-head{padding:18px 20px 10px;border-bottom:1px solid #eee}
+#ir-drive-modal .dm-title{font-size:16px;font-weight:600;color:#111}
+#ir-drive-modal .dm-path{font-size:12px;color:#6b7280;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#ir-drive-modal .dm-path button{background:none;border:none;color:#15803d;font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0}
+#ir-drive-modal .dm-body{padding:12px 20px;overflow:auto;flex:1}
+#ir-drive-modal .dm-folders{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+#ir-drive-modal .dm-folders button{border:1px solid #e5e7eb;background:#f9fafb;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}
+#ir-drive-modal .dm-folders button:hover{border-color:#16a34a;background:#f0fdf4}
+#ir-drive-modal .dm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+#ir-drive-modal .dm-ph{position:relative;border:2px solid transparent;border-radius:10px;overflow:hidden;cursor:pointer;background:#f3f4f6}
+#ir-drive-modal .dm-ph img{display:block;width:100%;height:100px;object-fit:cover}
+#ir-drive-modal .dm-ph .dm-n{font-size:11px;color:#374151;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fff}
+#ir-drive-modal .dm-ph.on{border-color:#16a34a}
+#ir-drive-modal .dm-ph .dm-tick{position:absolute;top:6px;left:6px;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.9);border:1.5px solid #9ca3af;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff}
+#ir-drive-modal .dm-ph.on .dm-tick{background:#16a34a;border-color:#16a34a}
+#ir-drive-modal .dm-foot{padding:12px 20px;border-top:1px solid #eee;display:flex;gap:8px;justify-content:flex-end;align-items:center}
+#ir-drive-modal .dm-msg{font-size:12px;color:#6b7280;margin-right:auto}
 </style>
 </head>
 <body class="th-dark">
@@ -1482,15 +1506,16 @@ body.th-dark .qt-opt{background:var(--surface,#fff)}
              ondragleave="this.style.borderColor='#e0e0e0'"
              ondrop="handleIrPhotosDrop(event)">
           <div class="file-drop-icon">📷</div>
-          <div class="file-drop-text" id="ir-photos-drop-text">Click to upload, or drag photos here — from your computer or from Google Drive</div>
+          <div class="file-drop-text" id="ir-photos-drop-text">Click to upload, or drag photos here from your computer</div>
           <div class="file-drop-sub">JPG or PNG, up to 6 photos</div>
         </div>
         <div class="ir-drive-link">
-          <input id="ir-drive-link" type="text" placeholder="…or paste a Google Drive link"
+          <input id="ir-drive-link" type="text" placeholder="…or paste a Google Drive photo or folder link"
             onkeydown="if(event.key==='Enter'){event.preventDefault();addIrDriveLinks(this.value)}"
             onpaste="var el=this;setTimeout(function(){addIrDriveLinks(el.value)},0)">
           <button type="button" class="btn btn-secondary" onclick="addIrDriveLinks(document.getElementById('ir-drive-link').value)">Add</button>
         </div>
+        <button type="button" class="ir-drive-browse" onclick="openIrDriveBrowser()">📁 Choose from a Google Drive folder</button>
         <div id="ir-drive-status" class="field-hint" style="display:none;margin-top:6px"></div>
         <input id="ir-photos-input" type="file" accept="image/png,image/jpeg,image/webp" multiple
           style="display:none" onchange="handleIrPhotosSelect(this)">
@@ -4417,7 +4442,7 @@ function irQtLoad(force) {
   if (!force && key === _irQt.key && (_irQt.data || _irQt.loading)) { _irQtRender(); return; }
   _irQt.key = key; _irQt.loading = true; _irQt.err = '';
   _irQtRender();
-  apiPost({ action: 'qtFormCandidates', brand: brand, sku: sku, dateOfEvent: ev, irNumber: _irRevisingIrNumber || '' }).then(function(r) {
+  apiPost({ action: 'qtFormCandidates', brand: brand, sku: sku, dateOfEvent: ev, irNumber: _irRevisingIrNumber || '', fresh: !!force }).then(function(r) {
     if (_irQt.key !== key) return;
     _irQt.loading = false;
     if (r && r.ok) { _irQt.data = r.data; _irQt.err = ''; }
@@ -4435,7 +4460,7 @@ function irQtLoad(force) {
 function _irQtSyncPicks() {
   var groups = (_irQt.data && _irQt.data.skus) || [], picks = {};
   groups.forEach(function(g) {
-    var free = function(n) { return g.rows.some(function(r) { return r.row === n && (!r.linkedTo || r.linkedTo === 'this report'); }); };
+    var free = function(n) { return g.rows.some(function(r) { return r.row === n && !r.notWarehouse && (!r.linkedTo || r.linkedTo === 'this report'); }); };
     var cur = _irQt.picks[g.sku];
     if (cur === 'none' || (cur && free(cur))) picks[g.sku] = cur;
     else if (_irQt.prefill && _irQt.prefill[g.sku] && free(_irQt.prefill[g.sku])) picks[g.sku] = _irQt.prefill[g.sku];
@@ -4449,7 +4474,7 @@ function _irQtSuggested(g, gi) {
   var n = ((_irQt.data && _irQt.data.skus) || []).length;
   var qty = qs.length === n ? qs[gi] : (n === 1 && qs.length === 1 ? qs[0] : null);
   var dt = _irReasonKey((document.getElementById('ir-damage-type') || {}).value);
-  var free = g.rows.filter(function(r) { return !r.linkedTo || r.linkedTo === 'this report'; });
+  var free = g.rows.filter(function(r) { return !r.notWarehouse && (!r.linkedTo || r.linkedTo === 'this report'); });
   return free.filter(function(r) {
     var rq = parseInt(String(r.qty || '').replace(/[^\d]/g, ''), 10);
     return (qty == null || rq === qty) && (!dt || dt === 'other' || _irReasonKey(r.reason) === dt);
@@ -4478,12 +4503,14 @@ function _irQtRender() {
     return;
   }
   var groups = (_irQt.data && _irQt.data.skus) || [];
-  html += '<div class="qt-pick-sub">Rows with this SKU and Damage by Warehouse = Yes' +
+  html += '<div class="qt-pick-sub">Tracker rows with this SKU' +
     (_irQt.data && _irQt.data.eventDay ? ', from the day before the event' : ', from today and yesterday') +
-    '. Pick the one for the item in this report.</div>';
+    '. Pick the one for the item in this report (only rows marked Damage by Warehouse = Yes can be picked). ' +
+    '<button type="button" class="qt-again" onclick="irQtLoad(true)">↻ Check the tracker again</button></div>';
   groups.forEach(function(g, gi) {
     var name = 'qtpick-' + gi;
-    var free = g.rows.filter(function(r) { return !r.linkedTo || r.linkedTo === 'this report'; });
+    var free = g.rows.filter(function(r) { return !r.notWarehouse && (!r.linkedTo || r.linkedTo === 'this report'); });
+    var noRows = g.rows.filter(function(r) { return r.notWarehouse && !r.linkedTo; });
     var sug = _irQtSuggested(g, gi);
     if (groups.length > 1) html += '<div style="font-size:12px;font-weight:600;margin-top:10px">SKU ' + esc(g.sku) + '</div>';
     if (!g.rows.length) {
@@ -4491,12 +4518,20 @@ function _irQtRender() {
       return;
     }
     if (!free.length) {
-      var by = g.rows.map(function(r) { return r.linkedTo; }).filter(function(x, i, a) { return a.indexOf(x) === i; }).join(', ');
-      html += '<div class="qt-pick-warn"><b>Every matching row is already linked to another report</b> (' + esc(by) + '). ' +
-        'Check this isn\'t a duplicate of that report. If it\'s a different piece, it needs its own tracker entry first.</div>';
+      var by = g.rows.filter(function(r) { return r.linkedTo; }).map(function(r) { return r.linkedTo; })
+        .filter(function(x, i, a) { return a.indexOf(x) === i; }).join(', ');
+      if (noRows.length) {
+        html += '<div class="qt-pick-warn"><b>' + (noRows.length === 1 ? 'Row ' + noRows[0].row + ' is' : 'Rows ' + noRows.map(function(r) { return r.row; }).join(', ') + ' are') +
+          ' on the tracker but marked Damage by Warehouse = ' + esc(noRows[0].notWarehouse === 'blank' ? '(blank)' : 'No') + '.</b> ' +
+          'If this piece was damaged in the warehouse, ask for that row to be changed to Yes, then press “Check the tracker again”.' +
+          (by ? ' The other rows are already linked (' + esc(by) + ').' : '') + '</div>';
+      } else if (by) {
+        html += '<div class="qt-pick-warn"><b>Every matching row is already linked to another report</b> (' + esc(by) + '). ' +
+          'Check this isn\'t a duplicate of that report. If it\'s a different piece, it needs its own tracker entry first.</div>';
+      }
     }
     g.rows.forEach(function(r) {
-      var taken = r.linkedTo && r.linkedTo !== 'this report';
+      var taken = (r.linkedTo && r.linkedTo !== 'this report') || !!r.notWarehouse;
       var on = _irQt.picks[g.sku] === r.row;
       var bits = [r.at ? fmtDate(r.at) : '', r.qty ? r.qty + ' pcs' : '', r.reason, r.location].filter(Boolean).map(esc).join(' · ');
       html += '<label class="qt-opt' + (on ? ' on' : '') + (taken ? ' taken' : '') + '">' +
@@ -4504,7 +4539,8 @@ function _irQtRender() {
         ' onchange="irQtPick(\'' + esc(g.sku) + '\', this.value)">' +
         '<span><b>Row ' + r.row + '</b> <span class="qt-meta">' + bits + '</span>' +
         (r.otherBrand ? '<span class="qt-tag br">Brand: ' + esc(r.brand || '?') + '</span>' : '') +
-        (taken ? '<span class="qt-tag no">Linked to ' + esc(r.linkedTo) + '</span>' : '') +
+        (r.linkedTo && r.linkedTo !== 'this report' ? '<span class="qt-tag no">Linked to ' + esc(r.linkedTo) + '</span>' : '') +
+        (r.notWarehouse && !r.linkedTo ? '<span class="qt-tag br">Damage by Warehouse: ' + (r.notWarehouse === 'blank' ? 'blank' : 'No') + '</span>' : '') +
         (!taken && sug.length && sug.length < free.length && sug.indexOf(r.row) !== -1 ? '<span class="qt-tag ok">Matches qty &amp; damage type</span>' : '') +
         '</span></label>';
     });
@@ -4521,7 +4557,7 @@ function _irQtNeedsPick() {
   if (!_irWarehouseChecked() || !_irQt.key) return null;
   if (_irQt.loading) return 'Still checking the Quarantine Tracker — pick the row once it appears.';
   if (_irQt.err || !_irQt.data) return null;
-  var missing = (_irQt.data.skus || []).some(function(g) { return g.rows.length && !_irQt.picks[g.sku]; });
+  var missing = (_irQt.data.skus || []).some(function(g) { return g.rows.some(function(r) { return !r.notWarehouse; }) && !_irQt.picks[g.sku]; });
   return missing ? 'Pick the tracker row for this item, or "Not on the tracker yet".' : null;
 }
 
@@ -4896,6 +4932,14 @@ function renderIrApprovalsTable(list) {
 
 // The signed-in user's own reports still mid-flight — either waiting on the
 // approver, or sent back for revision (with a Revise & Resubmit button).
+function dismissIrDraft(draftId, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Clearing…'; }
+  apiPost({ action: 'dismissIrDraft', draftId: draftId }).then(function(r) {
+    if (!r || !r.ok) { showToast((r && r.message) || 'Could not clear it.'); if (btn) { btn.disabled = false; btn.textContent = 'Clear'; } return; }
+    loadIncidentReports();
+  }).catch(function(e) { showToast(e.message); if (btn) { btn.disabled = false; btn.textContent = 'Clear'; } });
+}
+
 function renderIrDraftsTable(list) {
   var wrap = document.getElementById('ir-my-drafts-wrap');
   var body = document.getElementById('ir-my-drafts-body');
@@ -4905,7 +4949,9 @@ function renderIrDraftsTable(list) {
     '<th>Date of Event</th><th>Location</th><th>Status</th><th>Approver</th><th></th>' +
     '</tr></thead><tbody>';
   list.forEach(function(d) {
-    var statusBadge = d.status === 'returned'
+    var statusBadge = d.status === 'rejected'
+      ? '<span style="color:#991b1b;background:#fee2e2;padding:2px 8px;border-radius:10px;font-size:12px">Rejected — not filed</span>'
+      : d.status === 'returned'
       ? '<span style="color:#92400e;background:#fef3c7;padding:2px 8px;border-radius:10px;font-size:12px">Returned for changes</span>'
       : d.status === 'finalizing'
       ? '<span style="color:#166534;background:#dcfce7;padding:2px 8px;border-radius:10px;font-size:12px">Approved — generating PDF</span>'
@@ -4917,7 +4963,10 @@ function renderIrDraftsTable(list) {
         (d.revisionOf ? '<div style="font-size:12px;color:#555;margin-top:4px">Revision ' + esc(String(d.revisionNo || '')) +
           ' of ' + esc(d.revisionOf) + '</div>' : '') +
         (d.status === 'returned' && d.returnComments ?
-        '<div style="font-size:12px;color:#92400e;margin-top:4px">' + esc(d.returnComments) + '</div>' : '') + '</td>' +
+        '<div style="font-size:12px;color:#92400e;margin-top:4px">' + esc(d.returnComments) + '</div>' : '') +
+        (d.status === 'rejected' ?
+        '<div style="font-size:12px;color:#991b1b;margin-top:4px">' + esc(d.rejectComments || '') +
+          '<span style="color:#888"> — ' + esc(d.rejectedBy || '') + (d.rejectedAt ? ', ' + esc(fmtDate(d.rejectedAt)) : '') + '</span></div>' : '') + '</td>' +
       '<td class="sop-meta">' + esc(d.approverName || d.approverEmail) + '</td>' +
       '<td>' + (d.status === 'returned'
         ? '<button class="btn btn-secondary" style="padding:6px 12px;font-size:12px" ' +
@@ -4925,6 +4974,9 @@ function renderIrDraftsTable(list) {
         : d.status === 'pending_approval'
         ? '<button class="btn btn-secondary" style="padding:6px 12px;font-size:12px" ' +
           'onclick="openIrRevise(\'' + esc(d.draftId) + '\')">Edit</button>'
+        : d.status === 'rejected'
+        ? '<button class="btn btn-secondary" style="padding:6px 12px;font-size:12px" ' +
+          'onclick="dismissIrDraft(\'' + esc(d.draftId) + '\',this)">Clear</button>'
         : '') + '</td>' +
       '</tr>';
   });
@@ -4963,21 +5015,32 @@ function handleIrPhotosDrop(e) {
   document.getElementById('ir-photos-drop').style.borderColor = '#e0e0e0';
   var dt = e.dataTransfer;
   if (dt.files && dt.files.length) { addIrPhotoFiles(dt.files); return; }
-  // Dragged from Google Drive in the browser: the drop carries the file's link, not the file.
-  var text = ['text/uri-list', 'text/plain', 'text/html'].map(function(t) { try { return dt.getData(t) || ''; } catch (x) { return ''; } }).join('\n');
+  // Dragged from Google Drive in the browser: the drop carries the file's link
+  // (in whichever format Drive used — uri-list, DownloadURL, HTML…), not the file.
+  var types = Array.prototype.slice.call(dt.types || []);
+  ['text/uri-list', 'DownloadURL', 'text/x-moz-url', 'text/plain', 'text/html'].forEach(function(t) { if (types.indexOf(t) === -1) types.push(t); });
+  var text = types.filter(function(t) { return t !== 'Files'; })
+    .map(function(t) { try { return dt.getData(t) || ''; } catch (x) { return ''; } }).join('\n');
+  try { text = text + '\n' + decodeURIComponent(text); } catch (x) {}
   var ids = _irDriveIds(text);
+  window._irLastDrop = { types: Array.prototype.slice.call(dt.types || []), sample: text.slice(0, 300) };   // for troubleshooting
+  var folder = /\/folders\/([A-Za-z0-9_-]{10,100})/.exec(text);
   if (ids.length) addIrDriveIds(ids);
-  else if (text.trim()) _irDriveStatus('That came from a page, not a file. In Google Drive, drag the photo from the file list — or copy its link and paste it below.', true);
+  else if (folder) openIrDriveBrowser(folder[1]);
+  else _irDriveStatus('Nothing the QMS can use came with that drag' + (dt.types && dt.types.length ? ' (' + Array.prototype.slice.call(dt.types).join(', ') + ')' : '') +
+    '. In Google Drive, right-click the photo → Share → Copy link, and paste it in the box below.', true);
 }
 
 // Drive file IDs in links: /file/d/<id>, /d/<id>, ?id=<id> (the tracker's photo links use open?id=).
 function _irDriveIds(text) {
-  var ids = [], re = /(?:drive|docs)\.google\.com\/[^\s"'<>]*?(?:\/d\/|[?&]id=)([A-Za-z0-9_-]{20,100})/g, m;
+  var ids = [], re = /(?:drive|docs|drive\.usercontent)\.google\.com\/[^\s"'<>]*?(?:\/d\/|[?&]id=)([A-Za-z0-9_-]{20,100})/g, m;
   while ((m = re.exec(String(text || '')))) if (ids.indexOf(m[1]) === -1) ids.push(m[1]);
   return ids;
 }
 
 function addIrDriveLinks(text) {
+  var fm = /\/folders\/([A-Za-z0-9_-]{10,100})/.exec(String(text || ''));
+  if (fm) { document.getElementById('ir-drive-link').value = ''; openIrDriveBrowser(fm[1]); return; }
   var ids = _irDriveIds(text);
   if (!ids.length) { if (String(text || '').trim()) _irDriveStatus('Paste a Google Drive link to a photo (drive.google.com/…).', true); return; }
   document.getElementById('ir-drive-link').value = '';
@@ -5010,6 +5073,82 @@ function addIrDriveIds(ids) {
       else _irDriveStatus(errors.join(' '), !!errors.length);
     });
   });
+}
+
+
+// ── Choose photos from a Google Drive folder ────────────────────────────────
+// Dragging out of drive.google.com often brings nothing the page can use, so
+// the form can open a Drive folder (pasted link, or the last one used) and
+// show its photos to tick. The QMS lists only folders and photos the person
+// could open themselves.
+var _irDm = { id: '', data: null, picked: {}, loading: false };
+function _irDmLast(v) {
+  try { if (v) localStorage.setItem('qms_ir_drive_folder', v); return localStorage.getItem('qms_ir_drive_folder') || ''; } catch (e) { return ''; }
+}
+function openIrDriveBrowser(folderId) {
+  var id = folderId || _irDmLast();
+  if (!id) {
+    _irDriveStatus('Paste the link of the Drive folder with the photos (drive.google.com/drive/folders/…) in the box above — the QMS remembers it for next time.', true);
+    var el = document.getElementById('ir-drive-link'); if (el) el.focus();
+    return;
+  }
+  _irDm.picked = {};
+  _irDriveStatus('');
+  document.getElementById('ir-drive-modal').style.display = 'flex';
+  _irDmOpen(id, 0);
+}
+function closeIrDriveBrowser() { document.getElementById('ir-drive-modal').style.display = 'none'; }
+function _irDmRoom() { return IR_MAX_PHOTOS - _irPhotos.length - _irDriveBusy; }
+function _irDmOpen(id, offset) {
+  _irDm.loading = true;
+  if (!offset) { _irDm.id = id; _irDm.data = null; }
+  _irDmRender();
+  apiPost({ action: 'driveFolder', id: id, offset: offset || 0 }).then(function(r) {
+    if (_irDm.id !== id) return;
+    _irDm.loading = false;
+    if (!r || !r.ok) { _irDm.data = { error: (r && r.message) || 'Couldn\'t open that folder.' }; _irDmRender(); return; }
+    if (offset && _irDm.data && !_irDm.data.error) { _irDm.data.photos = _irDm.data.photos.concat(r.data.photos); _irDm.data.next = r.data.next; }
+    else { _irDm.data = r.data; _irDmLast(id); }
+    _irDmRender();
+  }).catch(function(e) { if (_irDm.id !== id) return; _irDm.loading = false; _irDm.data = { error: e.message }; _irDmRender(); });
+}
+function irDmToggle(fid) {
+  if (_irDm.picked[fid]) delete _irDm.picked[fid];
+  else {
+    if (Object.keys(_irDm.picked).length >= _irDmRoom()) { showToast('Up to ' + IR_MAX_PHOTOS + ' photos per report.'); return; }
+    _irDm.picked[fid] = true;
+  }
+  _irDmRender();
+}
+function _irDmRender() {
+  var d = _irDm.data, body = document.getElementById('ir-dm-body'), path = document.getElementById('ir-dm-path');
+  var n = Object.keys(_irDm.picked).length, room = _irDmRoom();
+  var add = document.getElementById('ir-dm-add');
+  add.disabled = !n; add.textContent = n ? 'Add ' + n + ' photo' + (n === 1 ? '' : 's') : 'Add photos';
+  document.getElementById('ir-dm-msg').textContent = room <= 0 ? 'This report already has ' + IR_MAX_PHOTOS + ' photos.' : 'Tick up to ' + room + '.';
+  if (!d) { path.textContent = ''; body.innerHTML = '<div style="font-size:13px;color:#6b7280;padding:20px 0">Opening the folder…</div>'; return; }
+  if (d.error) { path.textContent = ''; body.innerHTML = '<div style="font-size:13px;color:#b45309;padding:20px 0">' + esc(d.error) + '</div>'; return; }
+  path.innerHTML = (d.parent ? '<button type="button" onclick="_irDmOpen(\'' + esc(d.parent.id) + '\',0)">↑ ' + esc(d.parent.name) + '</button><span>/</span>' : '') +
+    '<b style="color:#111">' + esc(d.name) + '</b><span>· ' + d.total + ' photo' + (d.total === 1 ? '' : 's') + '</span>';
+  var html = '';
+  if (d.folders.length) html += '<div class="dm-folders">' + d.folders.map(function(f) {
+    return '<button type="button" onclick="_irDmOpen(\'' + esc(f.id) + '\',0)">📁 ' + esc(f.name) + '</button>'; }).join('') + '</div>';
+  if (d.photos.length) html += '<div class="dm-grid">' + d.photos.map(function(ph) {
+    var on = !!_irDm.picked[ph.id];
+    return '<div class="dm-ph' + (on ? ' on' : '') + '" onclick="irDmToggle(\'' + esc(ph.id) + '\')" title="' + esc(ph.name) + '">' +
+      '<span class="dm-tick">' + (on ? '✓' : '') + '</span>' +
+      (ph.thumb ? '<img src="' + ph.thumb + '" alt="">' : '<div style="height:100px;display:flex;align-items:center;justify-content:center;font-size:24px">🖼️</div>') +
+      '<div class="dm-n">' + esc(ph.name) + '</div></div>'; }).join('') + '</div>';
+  else if (!d.folders.length) html += '<div style="font-size:13px;color:#6b7280;padding:20px 0">No photos in this folder.</div>';
+  else html += '<div style="font-size:12px;color:#6b7280">No photos here — open a folder above.</div>';
+  if (d.next != null) html += '<div style="text-align:center;margin-top:12px"><button type="button" class="btn btn-secondary"' + (_irDm.loading ? ' disabled' : '') +
+    ' onclick="_irDmOpen(\'' + esc(d.id) + '\',' + Number(d.next) + ')">' + (_irDm.loading ? 'Loading…' : 'Show more') + '</button></div>';
+  body.innerHTML = html;
+}
+function addIrDriveSelection() {
+  var ids = Object.keys(_irDm.picked);
+  closeIrDriveBrowser();
+  if (ids.length) addIrDriveIds(ids);
 }
 
 function addIrPhotoFiles(fileList) {
@@ -5660,12 +5799,13 @@ function renderIrDecide(d) {
         '<div id="ir-decide-sig-clear" style="display:none;margin-top:4px">' +
           '<button type="button" onclick="event.stopPropagation();clearIrDecideSig()" class="btn-ghost btn-ghost-danger" style="font-size:11px">✕ Remove</button>' +
         '</div></div>' +
-        '<div><div class="rv-l" style="margin-bottom:6px">Comments <span style="text-transform:none;font-weight:500;color:#999">— required to return</span></div>' +
-        '<textarea id="ir-decide-comments" placeholder="What needs to change, or a note for the record…"></textarea></div>' +
+        '<div><div class="rv-l" style="margin-bottom:6px">Comments <span style="text-transform:none;font-weight:500;color:#999">— required to return or reject</span></div>' +
+        '<textarea id="ir-decide-comments" placeholder="What needs to change — or why this report is rejected (duplicate, test, not an incident…)"></textarea></div>' +
       '</div></div></div>' +
       '<div class="rv-bar"><div class="rv-bar-inner">' +
-        '<span class="rv-bar-hint" id="ir-rv-hint">Review the report, sign, then approve — or return it with comments.</span>' +
-        '<button class="decision-btn db-reject" onclick="irStickyDecide(\'return\')">Return with comments</button>' +
+        '<span class="rv-bar-hint" id="ir-rv-hint">Review the report, sign, then approve — return it for changes, or reject it if it shouldn\'t be filed.</span>' +
+        '<button class="decision-btn db-reject" id="ir-reject-btn" onclick="irStickyDecide(\'reject\')">Reject</button>' +
+        '<button class="decision-btn db-return" onclick="irStickyDecide(\'return\')">Return with comments</button>' +
         '<button class="decision-btn db-approve rv-approve" onclick="irStickyDecide(\'approve\')">Approve</button>' +
       '</div></div>';
   }
@@ -5685,10 +5825,23 @@ function irStickyDecide(decision) {
     return;
   }
   var c = document.getElementById('ir-decide-comments');
-  if (decision === 'return' && c && !c.value.trim()) {
+  if ((decision === 'return' || decision === 'reject') && c && !c.value.trim()) {
     c.scrollIntoView({ block: 'center', behavior: 'smooth' }); c.focus({ preventScroll: true }); c.style.borderColor = '#ef4444';
-    if (hint) { hint.textContent = 'Write what needs to change, then press Return again.'; hint.style.color = '#b91c1c'; }
+    if (hint) {
+      hint.textContent = decision === 'reject' ? 'Write why this report is rejected, then press Reject again.' : 'Write what needs to change, then press Return again.';
+      hint.style.color = '#b91c1c';
+    }
     return;
+  }
+  // Rejecting closes the report for good, so it takes a second press.
+  if (decision === 'reject') {
+    var rb = document.getElementById('ir-reject-btn');
+    if (rb && !rb.classList.contains('db-armed')) {
+      rb.classList.add('db-armed'); rb.textContent = 'Confirm reject';
+      if (hint) { hint.textContent = 'Rejecting closes this report without filing it — no IR number. Press Confirm reject to go ahead.'; hint.style.color = '#b91c1c'; }
+      setTimeout(function() { if (rb.classList.contains('db-armed')) { rb.classList.remove('db-armed'); rb.textContent = 'Reject'; } }, 6000);
+      return;
+    }
   }
   decideIrReport(decision);
 }
@@ -5719,8 +5872,8 @@ function decideIrReport(decision) {
     showToast('Please add your signature before approving.');
     return;
   }
-  if (decision === 'return' && !comments.trim()) {
-    showToast('Please add comments explaining what needs to change.');
+  if ((decision === 'return' || decision === 'reject') && !comments.trim()) {
+    showToast(decision === 'reject' ? 'Please add the reason for rejecting.' : 'Please add comments explaining what needs to change.');
     return;
   }
 
@@ -5758,6 +5911,11 @@ function decideIrReport(decision) {
       loadIncidentReports();
       if (App.currentTab === 'approvals') loadApprovals();
       window.open(r.record.pdfUrl, '_blank');
+    } else if (decision === 'reject') {
+      showToast('Rejected — the report won\'t be filed, and the preparer has been told.');
+      backFromIrDecide();
+      loadIncidentReports();
+      if (App.currentTab === 'approvals') loadApprovals();
     } else {
       showToast('Returned to the preparer for revision.');
       backFromIrDecide();
@@ -7377,6 +7535,15 @@ function showToast(msg) {
 </script>
 
 <!-- ── Signature Modal ───────────────────────────────────────────────────── -->
+<div id="ir-drive-modal" onclick="if(event.target===this)closeIrDriveBrowser()">
+  <div class="dm-box">
+    <div class="dm-head"><div class="dm-title">Photos from Google Drive</div><div class="dm-path" id="ir-dm-path"></div></div>
+    <div class="dm-body" id="ir-dm-body"></div>
+    <div class="dm-foot"><span class="dm-msg" id="ir-dm-msg"></span>
+      <button type="button" class="btn btn-secondary" onclick="closeIrDriveBrowser()">Cancel</button>
+      <button type="button" class="btn btn-primary" id="ir-dm-add" onclick="addIrDriveSelection()" disabled>Add photos</button></div>
+  </div>
+</div>
 <div id="ir-reassign-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:600;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;">
   <div style="background:#fff;border-radius:16px;width:100%;max-width:440px;box-shadow:0 20px 60px rgba(0,0,0,.25);padding:22px 24px;box-sizing:border-box">
     <div style="font-size:16px;font-weight:600;color:#111;margin-bottom:4px">Change approver</div>
