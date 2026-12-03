@@ -943,6 +943,9 @@ body.th-dark .qt-opt{background:var(--surface,#fff)}
   .rv-bar .rv-bar-inner { align-items:stretch; }
   .rv-bar .decision-btn { height:44px; line-height:42px; padding:0 8px; }
   .rv-bar .rv-long { display:none; } }
+.ir-revive-btn{display:inline-block;width:auto;margin:0;height:40px;padding:0 18px;border-radius:9px;font-size:14px;font-weight:600;
+  background:#f0fdf4;border:1.5px solid #16a34a;color:#15803d}
+.ir-revive-btn:hover{background:#16a34a;color:#fff}
 .ir-rej-toggle{background:none;border:none;padding:0;font:inherit;font-weight:700;color:#111;font-size:15px;cursor:pointer}
 .ir-bulkbar{display:none;align-items:center;gap:8px;flex-wrap:wrap;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px}
 .ir-bulkbar.on{display:flex}
@@ -4657,6 +4660,23 @@ function applyIncidentsScreen(parts) {
 
 // ── Admin: rejected reports (read-only record) ──────────────────────────────
 var _irRejOpen = false;
+
+function reviveIrReport(draftId, btn) {
+  var note = ((document.getElementById('ir-revive-note') || {}).value || '').trim();
+  if (btn) { btn.disabled = true; btn.textContent = 'Reviving…'; }
+  apiPost({ action: 'reviveIrDraft', draftId: draftId, note: note }).then(function(r) {
+    if (!r || !r.ok) {
+      showToast((r && r.message) || 'Could not revive it.');
+      if (btn) { btn.disabled = false; btn.textContent = 'Revive report'; }
+      return;
+    }
+    showToast('Revived — it\'s back awaiting approval.');
+    loadIncidentReports();
+    if (App.currentTab === 'approvals') loadApprovals();
+    openIrDecide(draftId);   // reopen: the approver can decide straight away
+  }).catch(function(e) { showToast(e.message); if (btn) { btn.disabled = false; btn.textContent = 'Revive report'; } });
+}
+
 function toggleIrRejected() {
   _irRejOpen = !_irRejOpen;
   document.getElementById('ir-rejected-panel').style.display = _irRejOpen ? 'block' : 'none';
@@ -5969,6 +5989,24 @@ function renderIrDecide(d) {
       (d.rejectedByName && d.rejectedBy && d.rejectedByName !== d.rejectedBy ? ' (' + esc(d.rejectedBy) + ')' : '') +
       (d.rejectedInPlaceOf ? ', as admin in place of ' + esc(d.rejectedInPlaceOf) : '') +
       (d.rejectedAt ? ' · ' + fmtDate(d.rejectedAt) : '') + '</div>';
+    // The report's approver, or an admin, can bring it back for approval.
+    var meR = App.user ? String(App.user.email || '').toLowerCase() : '';
+    var suR = meR && meR === String(SUPERUSER_EMAIL || '').toLowerCase();
+    if (suR || String(d.approverEmail || '').toLowerCase() === meR) {
+      html += '<div class="rv-sec" id="ir-revive-panel"><div class="rv-t">Revive this report</div>' +
+        '<div style="font-size:13px;color:#555;margin-bottom:10px">Puts it back in ' + esc(d.approverName || d.approverEmail || 'the approver') +
+        '\'s approvals exactly as it was, so it can be approved or returned. The rejection stays in its history, and the preparer is told on Slack.</div>' +
+        '<textarea id="ir-revive-note" placeholder="Why it\'s being revived (optional) — e.g. not a duplicate after all" ' +
+          'style="width:100%;box-sizing:border-box;min-height:60px;padding:9px 11px;border:1.5px solid #e0e0e0;border-radius:8px;font:inherit;font-size:13px;margin-bottom:10px"></textarea>' +
+        '<button type="button" class="decision-btn db-approve ir-revive-btn" onclick="reviveIrReport(\'' + esc(d.draftId) + '\', this)">Revive report</button></div>';
+    }
+  }
+  if (d.status === 'pending_approval' && d.revivedAt) {
+    var lastRej = (d.rejectionHistory || [])[ (d.rejectionHistory || []).length - 1 ] || {};
+    html += '<div class="rv-note rv-grey">Revived ' + fmtDate(d.revivedAt) + ' by ' + esc(d.revivedBy || '') +
+      ' — it was rejected' + (lastRej.rejectComments ? ' ("' + esc(lastRej.rejectComments) + '")' : '') +
+      (lastRej.rejectedByName || lastRej.rejectedBy ? ' by ' + esc(lastRej.rejectedByName || lastRej.rejectedBy) : '') +
+      (lastRej.reviveNote ? '. Note: ' + esc(lastRej.reviveNote) : '') + '.</div>';
   }
   if (d.status === 'returned') {
     html += '<div class="rv-note rv-amber">Returned ' + fmtDate(d.returnedAt) +
