@@ -946,6 +946,8 @@ body.th-dark .qt-opt{background:var(--surface,#fff)}
 .ir-revive-btn{display:inline-block;width:auto;margin:0;height:40px;padding:0 18px;border-radius:9px;font-size:14px;font-weight:600;
   background:#f0fdf4;border:1.5px solid #16a34a;color:#15803d}
 .ir-revive-btn:hover{background:#16a34a;color:#fff}
+.qms-tidy{font-size:12px;color:#15803d;margin-top:4px}
+.qms-tidy button{background:none;border:none;color:#15803d;font:inherit;font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;padding:0;margin-left:4px}
 .ir-rej-toggle{background:none;border:none;padding:0;font:inherit;font-weight:700;color:#111;font-size:15px;cursor:pointer}
 .ir-bulkbar{display:none;align-items:center;gap:8px;flex-wrap:wrap;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px}
 .ir-bulkbar.on{display:flex}
@@ -4457,7 +4459,7 @@ function fixIrBrand() {
 // before the event) and they pick one. Rows already linked to another report
 // are shown as taken, which also flags a duplicate report before it's sent.
 var IR_DAMAGE_TYPES = ['Damaged - Packaging', 'Damaged Box', 'Damaged - Leaked', 'Damaged - Stained', 'Damaged - Dented',
-  'Damaged - Hole', 'Damaged - Broken', 'Damaged - Bloated', 'Damaged - Pest Bites', 'Open Seal', 'Melted / Deformed', 'Bad Odor', 'Factory Defect'];
+  'Damaged - Hole', 'Damaged - Broken', 'Damaged - Bloated', 'Damaged - Pest Bites', 'Open Seal', 'Melted / Deformed', 'Bad Odor', 'Factory Defect', 'Contaminated'];
 var _irQt = { key: '', data: null, loading: false, err: '', picks: {}, prefill: null, timer: null };
 
 (function() {
@@ -7806,6 +7808,109 @@ function showToast(msg) {
   clearTimeout(_toastTimer);
   _toastTimer = setTimeout(function() { el.classList.remove('show'); }, 3500);
 }
+
+// ── Spelling help for free-text fields ──────────────────────────────────────
+// Every comment / description box (and a few one-line free-text fields) gets
+// the browser's own spell check — red underlines, right-click to fix, nothing
+// leaves the device. When the person leaves a box, a few safe tidy-ups are
+// applied locally (common typos seen in our reports, a doubled word, "i" on its
+// own, a missing capital at the start of a sentence, stray spaces) and shown
+// under the box with an Undo. Codes, SKUs, emails and names are never touched.
+var QMS_SPELL_INPUTS = ['f-title', 'ir-others-text', 'ir-department', 'ir-business-impact', 'ir-received-by-customer',
+  'ncar-type-others-text', 'ncar-problem-what', 'ncar-problem-where'];
+var QMS_TYPOS = {
+  taht: 'that', teh: 'the', tthe: 'the', thw: 'the', hte: 'the', wiht: 'with', whit: 'with', adn: 'and', nad: 'and',
+  immediatey: 'immediately', imediately: 'immediately', immidiately: 'immediately', immediatly: 'immediately', immeditely: 'immediately',
+  recieve: 'receive', recieved: 'received', recived: 'received', recive: 'receive', receieved: 'received',
+  pikcer: 'picker', pciker: 'picker', piker: 'picker', pickr: 'picker', paker: 'packer', pakcer: 'packer',
+  damge: 'damage', damgaed: 'damaged', dammaged: 'damaged', damged: 'damaged', damamged: 'damaged', damagaed: 'damaged',
+  packge: 'package', pakage: 'package', pacakge: 'package', packaing: 'packaging', packagin: 'packaging', pakaging: 'packaging',
+  locaiton: 'location', loaction: 'location', locaton: 'location', lcoation: 'location',
+  discoverd: 'discovered', dicovered: 'discovered', notcied: 'noticed', noticd: 'noticed', notied: 'noticed',
+  assigend: 'assigned', asigned: 'assigned', assgined: 'assigned', reprted: 'reported', reproted: 'reported',
+  seperate: 'separate', seperated: 'separated', occured: 'occurred', occurence: 'occurrence', untill: 'until', wich: 'which',
+  becuase: 'because', beacuse: 'because', becasue: 'because', thier: 'their', alot: 'a lot', inspite: 'in spite',
+  qurantine: 'quarantine', quaratine: 'quarantine', quarantne: 'quarantine', quarantin: 'quarantine',
+  warehose: 'warehouse', wharehouse: 'warehouse', warehous: 'warehouse', werehouse: 'warehouse',
+  inventroy: 'inventory', invetory: 'inventory', inventoy: 'inventory', invenotry: 'inventory',
+  bloted: 'bloated', blaoted: 'bloated', leacked: 'leaked', leakd: 'leaked', broked: 'broken',
+  custmer: 'customer', cutomer: 'customer', costumer: 'customer', cusomer: 'customer', recieving: 'receiving', receving: 'receiving',
+  responsibel: 'responsible', resposible: 'responsible', proccess: 'process', procces: 'process', proces: 'process',
+  turnover: 'turnover', apropriate: 'appropriate', appropiate: 'appropriate', accidentaly: 'accidentally', accidently: 'accidentally'
+};
+var QMS_DOUBLE_OK = { had: 1, that: 1 };   // "had had", "that that" can be correct
+
+function _qmsSpellField(el) {
+  if (!el || el._qmsSpell) return;
+  if (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && QMS_SPELL_INPUTS.indexOf(el.id) !== -1)) {
+    el._qmsSpell = true;
+    el.setAttribute('spellcheck', 'true');
+    if (!el.getAttribute('lang')) el.setAttribute('lang', 'en');
+    el.setAttribute('autocapitalize', 'sentences');
+    el.setAttribute('autocorrect', 'on');
+  }
+}
+
+function _qmsCase(src, fix) {   // keep the typed capitalisation: Taht → That, TAHT → THAT
+  if (src === src.toUpperCase() && src.length > 1) return fix.toUpperCase();
+  if (src[0] === src[0].toUpperCase()) return fix[0].toUpperCase() + fix.slice(1);
+  return fix;
+}
+
+// Returns { text, fixes:[…] } — the tidied text and what changed.
+function qmsTidyText(text, oneLine) {
+  var fixes = [], t = String(text || '');
+  if (!t.trim()) return { text: t, fixes: fixes };
+  t = t.replace(/\b([A-Za-z]+)\b/g, function(w) {
+    var fix = QMS_TYPOS[w.toLowerCase()];
+    if (!fix || fix === w.toLowerCase()) return w;
+    var out = _qmsCase(w, fix); fixes.push(w + ' → ' + out); return out;
+  });
+  t = t.replace(/\b([A-Za-z]+)(\s+)\1\b/gi, function(m, w) {
+    if (QMS_DOUBLE_OK[w.toLowerCase()] || w.length < 2 && w.toLowerCase() !== 'a') return m;
+    fixes.push(m.replace(/\s+/g, ' ') + ' → ' + w); return w;
+  });
+  t = t.replace(/(^|[\s(])i(?=['’]?(?:m|ve|ll|d)?\b)(?![-\w])(?!\.\w)/g, function(m, pre) { fixes.push('i → I'); return pre + 'I'; });
+  var before = t;
+  t = t.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.!?;:])/g, '$1').replace(/^[ \t]+|[ \t]+$/gm, '');
+  if (t !== before) fixes.push('extra spaces');
+  var cap = t.replace(/(^\s*|[.!?]\s+|\n\s*)([a-z])/g, function(m, pre, c, off, all) {
+    if (/(?:\b(?:e\.g|i\.e|etc|vs|no|approx|pcs|qty)\.|\.\.\.)\s+$/i.test(all.slice(Math.max(0, off - 8), off + pre.length))) return m;
+    return pre + c.toUpperCase(); });
+  if (cap !== t && !oneLine) { fixes.push('capital letters'); t = cap; }
+  else if (cap !== t && oneLine && /^[a-z]/.test(t) && t.length > 12) { fixes.push('capital letter'); t = cap; }
+  return { text: t, fixes: fixes };
+}
+
+function _qmsSpellNote(el, fixes, prev) {
+  var note = el.nextElementSibling && el.nextElementSibling.classList && el.nextElementSibling.classList.contains('qms-tidy') ? el.nextElementSibling : null;
+  if (!fixes.length) { if (note) note.remove(); return; }
+  if (!note) { note = document.createElement('div'); note.className = 'qms-tidy'; el.insertAdjacentElement('afterend', note); }
+  var shown = fixes.filter(function(f, i, a) { return a.indexOf(f) === i; });
+  note.innerHTML = '✓ Tidied: ' + esc(shown.slice(0, 4).join(', ') + (shown.length > 4 ? ' +' + (shown.length - 4) + ' more' : '')) +
+    ' <button type="button">Undo</button>';
+  note.querySelector('button').onclick = function() {
+    el.value = prev; el.dispatchEvent(new Event('input', { bubbles: true })); el._qmsNoTidy = el.value; note.remove();
+  };
+}
+
+document.addEventListener('focusin', function(e) { _qmsSpellField(e.target); });
+document.addEventListener('focusout', function(e) {
+  var el = e.target;
+  if (!el || !el._qmsSpell || el.readOnly || el.disabled) return;
+  if (el._qmsNoTidy === el.value) return;   // the person undid the tidy-up: leave it
+  var prev = el.value, r = qmsTidyText(prev, el.tagName === 'INPUT');
+  if (r.text === prev) return;
+  el.value = r.text;
+  el.dispatchEvent(new Event('input', { bubbles: true }));   // keep any state the page mirrors from this box
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  _qmsSpellNote(el, r.fixes, prev);
+});
+(function() {
+  var all = document.querySelectorAll('textarea');
+  for (var i = 0; i < all.length; i++) _qmsSpellField(all[i]);
+  QMS_SPELL_INPUTS.forEach(function(id) { _qmsSpellField(document.getElementById(id)); });
+})();
 </script>
 
 <!-- ── Signature Modal ───────────────────────────────────────────────────── -->
