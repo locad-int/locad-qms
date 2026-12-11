@@ -2011,6 +2011,51 @@ body.th-dark .qt-opt{background:var(--surface,#fff)}
           <div class="spinner-wrap"><div class="spinner"></div></div>
         </div>
       </div>
+
+      <div class="dash-header" style="margin:44px 0 32px">
+        <div class="dash-title">Damage Types</div>
+        <div class="dash-sub">Options on the Incident Report form's Damage type dropdown</div>
+      </div>
+
+      <!-- Add damage type form -->
+      <div style="background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:28px;margin-bottom:28px">
+        <div style="font-size:15px;font-weight:600;color:#111;margin-bottom:8px">Add new damage type</div>
+        <div style="font-size:12px;color:#999;margin-bottom:18px">
+          New types show on the form right away. Use the same wording as the Quarantine Tracker's
+          reason list so reports match their tracker rows. "Other" is always offered last.
+        </div>
+        <form onsubmit="adminAddDamageType(event)">
+          <div style="display:flex;gap:12px;flex-wrap:wrap">
+            <div style="flex:2;min-width:200px">
+              <label style="font-size:12px;font-weight:500;color:#555;display:block;margin-bottom:4px">Damage type</label>
+              <input id="adt-name" type="text" placeholder="e.g. Expired" required maxlength="60"
+                style="width:100%;padding:10px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font:inherit;font-size:14px;outline:none;transition:border .15s"
+                onfocus="this.style.borderColor='#16a34a'" onblur="this.style.borderColor='#e0e0e0'">
+            </div>
+            <div style="display:flex;align-items:flex-end">
+              <button type="submit" id="btn-adt-add" class="btn btn-primary" style="font-size:14px">
+                Add type
+              </button>
+            </div>
+          </div>
+          <div id="adt-err" style="font-size:12px;color:#dc2626;margin-top:8px;display:none"></div>
+        </form>
+      </div>
+
+      <!-- Damage type list -->
+      <div style="background:#fff;border:1px solid #e5e5e5;border-radius:12px;overflow:hidden">
+        <div style="padding:20px 24px;border-bottom:1px solid #f0f0f0;display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <div style="font-size:15px;font-weight:600;color:#111">Current damage types</div>
+            <div style="font-size:12px;color:#999;margin-top:2px">Shown on the form in this order. Removing one keeps it on reports already filed.</div>
+          </div>
+          <button onclick="loadDamageTypesAdmin()" class="btn-ghost btn-ghost-accent" style="font-size:13px">↻ Refresh</button>
+        </div>
+        <style>#admin-dt-list button:disabled{opacity:.3;cursor:default}</style>
+        <div id="admin-dt-list" style="padding:8px 0">
+          <div class="spinner-wrap"><div class="spinner"></div></div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -2506,6 +2551,7 @@ function showApp(prefetch) {
   var exportBtn = document.getElementById('btn-export-register');
   if (exportBtn) exportBtn.style.display = canExport ? '' : 'none';
   loadApprovals(prefetch);
+  setTimeout(function() { _irLoadDamageTypes(); }, 1500);   // after the first screen, not competing with it
 }
 
 // ── Tab switching ─────────────────────────────────────────────────────────────
@@ -2550,7 +2596,7 @@ function switchTab(tab) {
   if (tab === 'incidents')                                  loadIncidentReports();
   if (tab === 'ncar')                                       loadNcarList();
   if (tab === 'audit')                                      loadAudit();
-  if (tab === 'admin')                                      { loadUsers(); loadTeamsAdmin(); }
+  if (tab === 'admin')                                      { loadUsers(); loadTeamsAdmin(); loadDamageTypesAdmin(); }
 }
 
 function showView(id) {
@@ -3381,6 +3427,102 @@ function adminRemoveTeam(name) {
       if (r.ok) { showToast('Team "' + name + '" removed.'); loadTeamsAdmin(); }
       else showToast(r.message || 'Failed to remove team.');
     }).catch(function() { showToast('Network error.'); });
+}
+
+// ── Damage types (Admin) ──────────────────────────────────────────────────────
+// Every change sends the whole list back in its new order; the server checks it
+// (no blanks, no duplicates as the tracker matching sees them) and returns what
+// it saved, which is what the table then shows.
+var _adminDt = { list: [], saving: false };
+
+function loadDamageTypesAdmin() {
+  var box = document.getElementById('admin-dt-list');
+  box.innerHTML = '<div class="spinner-wrap"><div class="spinner"></div></div>';
+  apiGet('listDamageTypes').then(function(r) {
+    _adminDt.list = r.data || [];
+    _irSetDamageTypes(_adminDt.list);
+    _renderDamageTypesAdmin();
+  }).catch(function(err) { box.innerHTML = '<div class="empty">' + esc(err.message) + '</div>'; });
+}
+
+function _renderDamageTypesAdmin() {
+  var list = _adminDt.list, dis = _adminDt.saving ? ' disabled' : '';
+  var arrow = 'class="btn-ghost" style="padding:4px 9px;margin-right:4px"';
+  var html = '<table><thead><tr><th style="width:44px">#</th><th>Damage type</th><th style="text-align:right">Actions</th></tr></thead><tbody>';
+  list.forEach(function(t, i) {
+    html += '<tr>' +
+      '<td class="sop-meta">' + (i + 1) + '</td>' +
+      '<td>' + esc(t) + '</td>' +
+      '<td style="text-align:right;white-space:nowrap">' +
+        '<button ' + arrow + ' title="Move up" onclick="adminMoveDamageType(' + i + ',-1)"' + (i === 0 ? ' disabled' : dis) + '>↑</button>' +
+        '<button ' + arrow + ' title="Move down" onclick="adminMoveDamageType(' + i + ',1)"' + (i === list.length - 1 ? ' disabled' : dis) + '>↓</button>' +
+        '<button class="btn-ghost btn-ghost-accent" style="margin:0 8px 0 4px" onclick="adminRenameDamageType(' + i + ')"' + dis + '>Rename</button>' +
+        '<button class="btn-ghost btn-ghost-danger" onclick="adminRemoveDamageType(' + i + ')"' + (list.length < 2 ? ' disabled' : dis) + '>Remove</button>' +
+      '</td></tr>';
+  });
+  html += '<tr style="opacity:.55"><td class="sop-meta">—</td><td>Other</td>' +
+    '<td style="text-align:right;font-size:12px;color:#999">Always last</td></tr>';
+  html += '</tbody></table>';
+  document.getElementById('admin-dt-list').innerHTML = html;
+}
+
+// Sends the new list; on success shows the saved list, otherwise the message.
+function _saveDamageTypes(next, okMsg, errEl) {
+  if (_adminDt.saving) return Promise.resolve(false);
+  _adminDt.saving = true; _renderDamageTypesAdmin();
+  return apiPost({ action: 'setDamageTypes', types: next }).then(function(r) {
+    _adminDt.saving = false;
+    if (r.ok) {
+      _adminDt.list = r.data || next;
+      _irSetDamageTypes(_adminDt.list);
+      _renderDamageTypesAdmin();
+      if (okMsg) showToast(okMsg);
+      return true;
+    }
+    _renderDamageTypesAdmin();
+    if (errEl) { errEl.textContent = r.message || 'Could not save.'; errEl.style.display = 'block'; }
+    else showToast(r.message || 'Could not save.');
+    return false;
+  }).catch(function() { _adminDt.saving = false; _renderDamageTypesAdmin(); showToast('Network error.'); return false; });
+}
+
+function adminAddDamageType(e) {
+  e.preventDefault();
+  var input = document.getElementById('adt-name'), errEl = document.getElementById('adt-err');
+  var name = input.value.replace(/\s+/g, ' ').trim();
+  errEl.style.display = 'none';
+  if (!name) return;
+  var btn = document.getElementById('btn-adt-add');
+  btn.disabled = true; btn.textContent = 'Adding…';
+  _saveDamageTypes(_adminDt.list.concat([name]), '"' + name + '" added.', errEl).then(function(ok) {
+    btn.disabled = false; btn.textContent = 'Add type';
+    if (ok) input.value = '';
+  });
+}
+
+function adminMoveDamageType(i, d) {
+  var next = _adminDt.list.slice(), j = i + d;
+  if (j < 0 || j >= next.length) return;
+  var t = next[i]; next[i] = next[j]; next[j] = t;
+  _saveDamageTypes(next, '');
+}
+
+function adminRenameDamageType(i) {
+  var old = _adminDt.list[i];
+  var name = prompt('Rename "' + old + '" to:\n\nReports already filed keep "' + old + '".', old);
+  if (name == null) return;
+  name = name.replace(/\s+/g, ' ').trim();
+  if (!name || name === old) return;
+  var next = _adminDt.list.slice(); next[i] = name;
+  _saveDamageTypes(next, 'Renamed to "' + name + '".');
+}
+
+function adminRemoveDamageType(i) {
+  var name = _adminDt.list[i];
+  if (!confirm('Remove "' + name + '" from the Damage type dropdown? Reports already filed with it keep it; ' +
+    'it just won\'t be offered on new reports.')) return;
+  var next = _adminDt.list.slice(); next.splice(i, 1);
+  _saveDamageTypes(next, '"' + name + '" removed.');
 }
 
 // ── Open SOP detail ───────────────────────────────────────────────────────────
@@ -4459,14 +4601,46 @@ function fixIrBrand() {
 // before the event) and they pick one. Rows already linked to another report
 // are shown as taken, which also flags a duplicate report before it's sent.
 var IR_DAMAGE_TYPES = ['Damaged - Packaging', 'Damaged Box', 'Damaged - Leaked', 'Damaged - Stained', 'Damaged - Dented',
-  'Damaged - Hole', 'Damaged - Broken', 'Damaged - Bloated', 'Damaged - Pest Bites', 'Open Seal', 'Melted / Deformed', 'Bad Odor', 'Factory Defect', 'Contaminated'];
+  'Damaged - Hole', 'Damaged - Broken', 'Damaged - Bloated', 'Damaged - Pest Bites', 'Open Seal', 'Melted / Deformed', 'Bad Odor', 'Factory Defect', 'Contaminated', 'Poor Quality of Packaging'];
 var _irQt = { key: '', data: null, loading: false, err: '', picks: {}, prefill: null, timer: null };
 
-(function() {
+// The list itself is kept on the server and edited from the Admin tab. The
+// built-in list above is only the starting point: the last list fetched is
+// remembered on this device so the form shows it straight away, and a fresh
+// copy is fetched after sign-in and whenever a new report is started.
+var _irDt = { list: null, fetchedAt: 0, loading: null };
+try { var _dtc = JSON.parse(localStorage.getItem('qms_ir_damage_types') || 'null'); if (Array.isArray(_dtc) && _dtc.length) _irDt.list = _dtc; } catch (e) {}
+
+// Rebuilds the dropdown, keeping what's picked. A value no longer on the list
+// (a draft filed before a type was removed or renamed) stays as its own option
+// so opening that draft doesn't silently blank it.
+function _irRenderDamageTypes(keep) {
   var sel = document.getElementById('ir-damage-type');
-  if (sel) sel.innerHTML = '<option value="">Pick one</option>' +
-    IR_DAMAGE_TYPES.map(function(t) { return '<option>' + esc(t) + '</option>'; }).join('') + '<option>Other</option>';
-})();
+  if (!sel) return;
+  var cur = keep != null ? keep : sel.value;
+  var list = _irDt.list || IR_DAMAGE_TYPES;
+  var extra = cur && cur !== 'Other' && list.indexOf(cur) === -1 ? cur : '';
+  sel.innerHTML = '<option value="">Pick one</option>' +
+    list.map(function(t) { return '<option>' + esc(t) + '</option>'; }).join('') +
+    (extra ? '<option value="' + esc(extra) + '">' + esc(extra) + ' (no longer listed)</option>' : '') +
+    '<option>Other</option>';
+  sel.value = cur || '';
+}
+function _irSetDamageTypes(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  _irDt.list = list; _irDt.fetchedAt = Date.now();
+  try { localStorage.setItem('qms_ir_damage_types', JSON.stringify(list)); } catch (e) {}
+  _irRenderDamageTypes();
+}
+// Best-effort: on any failure the form just keeps the list it already has.
+function _irLoadDamageTypes(maxAgeMs) {
+  if (_irDt.loading) return _irDt.loading;
+  if (maxAgeMs && Date.now() - _irDt.fetchedAt < maxAgeMs) return Promise.resolve();
+  _irDt.loading = apiGet('listDamageTypes').then(function(r) { _irSetDamageTypes(r.data); })
+    .catch(function() {}).then(function() { _irDt.loading = null; });
+  return _irDt.loading;
+}
+_irRenderDamageTypes();
 
 function _irQtSkuList(v) {
   var out = [];
@@ -5478,6 +5652,8 @@ function showNewIrForm() {
   _irEditingDraftId = null;
   _irRevisingIrNumber = null;
   _irEditingIsRevision = false;
+  _irRenderDamageTypes('');   // drop a leftover "no longer listed" option from an earlier draft
+  _irLoadDamageTypes(60000);
   _irQtReset();
   document.getElementById('ir-form-title').textContent = 'New Incident Report';
   document.getElementById('ir-revise-note').style.display = 'none';
@@ -5873,7 +6049,7 @@ function _irPrefillForm(f) {
     set('ir-brand', f.brand);
     set('ir-sku', f.sku);
     set('ir-qty', f.qty);
-    set('ir-damage-type', f.damageType);
+    _irRenderDamageTypes(f.damageType || '');
     _irQtReset(f.qtRows);
     toggleIrWarehouseMode();
     checkIrBrand();
